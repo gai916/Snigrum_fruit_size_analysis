@@ -1,50 +1,59 @@
 #!/usr/bin/env bash
-# 龙葵 BIG vs SN-14：原始输入至37个候选基因的完整流程配置。
-# 通常只需修改本文件中的路径；不要在各模块脚本中重复改路径。
+# Configuration for integrated genomic and transcriptomic
+# analysis of fruit size variation in Solanum nigrum.
+# Configure input paths, software dependencies, and analysis
+# parameters before running the workflow.
 
-PROJECT_DIR="${PROJECT_DIR:-/mnt/data/gaiyilei/work/callVariant}"
+# Project and output directories
 PIPELINE_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+PROJECT_DIR="${PROJECT_DIR:-$(dirname "$PIPELINE_DIR")}"
 OUT_DIR="${OUT_DIR:-${PROJECT_DIR}/Snigrum_5module_results}"
 
-# 参考文件：RNA-seq与WGS应使用同一参考版本/染色体命名体系。
+# Reference genome and annotation resources
 WGS_REF="${WGS_REF:-${PROJECT_DIR}/Snigrum.fasta}"
 GTF="${GTF:-${PROJECT_DIR}/Index/Snigrum.integratedNLR.gtf}"
 GTF_GENOME_FA="${GTF_GENOME_FA:-${PROJECT_DIR}/Index/Snigrum.fasta}"
 RNA_INDEX="${RNA_INDEX:-${PROJECT_DIR}/Index/naive_index}"
 ANNO_FILE="${ANNO_FILE:-${PROJECT_DIR}/Sequencing_transcriptome/Snigrum.GO.IPR.Ara.xls}"
 
-# 若已有历史四样本原始合并VCF，默认优先使用它，以复现历史WGS变异集合。
-# 若文件不存在，WGS_MODE=auto会从四份WGS FASTQ重新比对并联合分型。
-WGS_MODE="${WGS_MODE:-auto}"       # auto | vcf | fastq
+# Whole-genome resequencing input settings
+# auto: use an existing VCF if available, otherwise use FASTQ files
+# vcf: use an existing joint VCF file
+# fastq: perform alignment and joint variant calling
+WGS_MODE="${WGS_MODE:-auto}"
 WGS_VCF_INPUT="${WGS_VCF_INPUT:-${PROJECT_DIR}/BIG_small_solanum_nigrum.merge.vcf.gz}"
+
+# Sample identifiers for genotype comparison
 WGS_BIG_SAMPLE="${WGS_BIG_SAMPLE:-Big_LK}"
 WGS_SMALL_SAMPLE="${WGS_SMALL_SAMPLE:-SN_14}"
 
-# 输入数据目录。
+# Sequencing and phenotypic data
 RNA_RAW_DIR="${RNA_RAW_DIR:-${PROJECT_DIR}/Transcriptome}"
 WGS_RAW_DIR="${WGS_RAW_DIR:-${PROJECT_DIR}}"
 TRAIT_FILE="${TRAIT_FILE:-${PROJECT_DIR}/Transcriptome/fruit_traits.csv}"
 
-# 软件路径；如已加入PATH，可保留默认命令名。
-FASTP="${FASTP:-/home/gaiyilei/miniconda3/pkgs/fastp-0.23.2-hb7a2d85_2/bin/fastp}"
-RSCRIPT="${RSCRIPT:-/home/gaiyilei/.conda/envs/bioinfo/bin/Rscript}"
+# Software executables
+FASTP="${FASTP:-fastp}"
+RSCRIPT="${RSCRIPT:-Rscript}"
 PREPDE="${PREPDE:-${PIPELINE_DIR}/01_RNAseq/prepDE.py}"
 
-# 保留此前fastp依赖的ISA-L动态库路径修复；若本机路径不同可在运行前覆盖ISA_L_LIB。
-ISA_L_LIB="${ISA_L_LIB:-/home/gaiyilei/miniconda3/pkgs/isa-l-2.30.0-h7f8727e_0/lib}"
-if [[ -d "$ISA_L_LIB" ]]; then
+# Optional ISA-L shared library directory
+ISA_L_LIB="${ISA_L_LIB:-}"
+if [[ -n "$ISA_L_LIB" && -d "$ISA_L_LIB" ]]; then
   case ":${LD_LIBRARY_PATH:-}:" in
     *":${ISA_L_LIB}:"*) ;;
     *) export LD_LIBRARY_PATH="${ISA_L_LIB}${LD_LIBRARY_PATH:+:${LD_LIBRARY_PATH}}" ;;
   esac
 fi
-SNPEFF_JAR="${SNPEFF_JAR:-/mnt/data/lihongbo/software/snpEff/snpEff.jar}"
-SNPEFF_CONFIG="${SNPEFF_CONFIG:-/mnt/data/lihongbo/software/snpEff/snpEff.config}"
-SNPEFF_DATA_DIR="${SNPEFF_DATA_DIR:-/mnt/data/lihongbo/software/snpEff/data}"
+
+# SnpEff configuration
+SNPEFF_JAR="${SNPEFF_JAR:-${PROJECT_DIR}/software/snpEff/snpEff.jar}"
+SNPEFF_CONFIG="${SNPEFF_CONFIG:-${PROJECT_DIR}/software/snpEff/snpEff.config}"
+SNPEFF_DATA_DIR="${SNPEFF_DATA_DIR:-${PROJECT_DIR}/software/snpEff/data}"
 SNPEFF_DB="${SNPEFF_DB:-Snigrum}"
 SNPEFF_MEM="${SNPEFF_MEM:--Xmx20g}"
 
-# 线程与WGS比对参数。
+# Computational resources and sequencing parameters
 THREADS_RNA="${THREADS_RNA:-6}"
 THREADS_WGS="${THREADS_WGS:-12}"
 THREADS_FASTP_WGS="${THREADS_FASTP_WGS:-8}"
@@ -52,16 +61,22 @@ READ_LENGTH="${READ_LENGTH:-75}"
 MIN_MAPQ="${MIN_MAPQ:-20}"
 MIN_BASEQ="${MIN_BASEQ:-20}"
 
-# 历史WGCNA参数：全基因VST矩阵、signed网络、power=30、单Block。
+# WGCNA network construction parameters
 WGCNA_POWER="${WGCNA_POWER:-30}"
 WGCNA_MAX_BLOCK="${WGCNA_MAX_BLOCK:-70000}"
 WGCNA_MIN_MODULE="${WGCNA_MIN_MODULE:-30}"
 WGCNA_MERGE_CUT="${WGCNA_MERGE_CUT:-0.25}"
+
+# Candidate gene selection thresholds
 WGCNA_MM_CUT="${WGCNA_MM_CUT:-0.80}"
 WGCNA_GS_CUT="${WGCNA_GS_CUT:-0.60}"
 
-# 严格复现模式：不补齐、不截断；任一历史节点数量或37个ID不一致即停止。
+# Dataset-specific consistency checks
+# 1: enable consistency checks
+# 0: disable dataset-specific consistency checks
+# These values are used for validation, not candidate selection.
 STRICT_REPRODUCIBILITY="${STRICT_REPRODUCIBILITY:-1}"
+
 EXPECTED_TEMPORAL_GENES="${EXPECTED_TEMPORAL_GENES:-1217}"
 EXPECTED_WGS_GENES="${EXPECTED_WGS_GENES:-56497}"
 EXPECTED_INTERSECTION_GENES="${EXPECTED_INTERSECTION_GENES:-517}"
@@ -73,10 +88,12 @@ EXPECTED_SIGNIFICANT_MODULES="${EXPECTED_SIGNIFICANT_MODULES:-13}"
 EXPECTED_TRAIT_CANDIDATES="${EXPECTED_TRAIT_CANDIDATES:-163}"
 EXPECTED_HIGH_PRIORITY_GENES="${EXPECTED_HIGH_PRIORITY_GENES:-37}"
 
+# Export workflow parameters
 export THREADS_RNA THREADS_WGS THREADS_FASTP_WGS READ_LENGTH
 export STRICT_REPRODUCIBILITY EXPECTED_TEMPORAL_GENES EXPECTED_WGS_GENES
 export EXPECTED_INTERSECTION_GENES EXPECTED_INITIAL_CANDIDATES EXPECTED_WGCNA_GENES
 export EXPECTED_WGCNA_MODULES EXPECTED_MAPPED_GENES EXPECTED_SIGNIFICANT_MODULES
 export EXPECTED_TRAIT_CANDIDATES EXPECTED_HIGH_PRIORITY_GENES
 
+# Create output directories
 mkdir -p "$OUT_DIR" "$OUT_DIR/logs"

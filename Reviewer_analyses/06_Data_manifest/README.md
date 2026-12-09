@@ -1,0 +1,1 @@
+Run `make_data_manifest.sh <raw_reads_directory> <output_directory>` before uploading RNA-seq/WGS FASTQ files to GSA/SRA/NGDC. The manifest contains MD5 checksums and file sizes. Repository submission itself must be completed through the selected repository's submission portal.

@@ -1,0 +1,11 @@
+Family	Species	Reference_Gene_ID	Symbol	ITAG4_Protein_ID	Protein_Length
+SUN	Solanum_lycopersicum	Solyc10g079240	SlSUN	Solyc10g079240.2.1	421
+OVATE	Solanum_lycopersicum	Solyc02g085500	OVATE	Solyc02g085500.4.1	285
+OFP	Solanum_lycopersicum	Solyc03g034100	SlOFP6	Solyc03g034100.4.1	402
+OFP	Solanum_lycopersicum	Solyc10g076180	SlOFP20	Solyc10g076180.1.1	321
+OFP	Solanum_lycopersicum	Solyc01g007800	SlOFP2	Solyc01g007800.3.1	182
+OFP	Solanum_lycopersicum	Solyc10g082050	SlOFP21	Solyc10g082050.1.1	178
+TRM	Solanum_lycopersicum	Solyc03g115000	SlTRM3_4	Solyc03g115000.3.1	1092
+TRM	Solanum_lycopersicum	Solyc07g008670	SlTRM5	Solyc07g008670.3.1	800
+TRM	Solanum_lycopersicum	Solyc06g083660	SlTRM17_20a	Solyc06g083660.4.1	959
+TRM	Solanum_lycopersicum	Solyc09g005750	SlTRM19	Solyc09g005750.3.1	990

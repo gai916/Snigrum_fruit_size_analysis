@@ -1,142 +1,430 @@
-# Solanum nigrum manuscript revision: code-based reviewer analyses
+# Supplementary Genomic and Transcriptomic Analyses
 
-This add-on package is designed to address reviewer comments that can be resolved computationally. It does **not** overwrite the original 1,217 → 515 → 494 → 163 → 37 candidate-selection pipeline.
+## 1. Overview
 
-## What is included
+This directory contains supplementary bioinformatic and statistical analysis scripts for investigating fruit size variation in *Solanum nigrum*.
 
-| Reviewer comment | Script | Input | Main output |
-|---|---|---|---|
-| R1-1: SUN / OVATE / TRM / OFP expression | `02_Fruit_shape_families/01_blast_reference_families.sh` + `01_RNAseq/01_reanalyse_historical_DEGs_and_37_expression.R` | Reference protein FASTA, `Snigrum.pep.fa`, historical count matrix, mapping table | BLAST-ranked S. nigrum family hits; expression and stage-wise DE results |
-| R2-2: early vs late divergence | `01_RNAseq/01_reanalyse_historical_DEGs_and_37_expression.R` | Historical 69,971 × 24 count matrix, 1,217 list, ID map | 0/25/40/55 DPA DEG lists, exact 1,217-set reproduction, 37-gene stage-wise results |
-| R1-2 / R2-4: variants in 37 genes and four accessions | `03_WGS_variants/01_candidate37_four_accession_variant_audit.py` | One joint four-accession SnpEff-annotated VCF | All variant sites, HIGH/MODERATE subset, per-accession genotype/dosage, unique-site summary |
-| R1-2: structural variants | `04_SV/01_annotate_candidate37_SVs.py` | SV VCF, GTF, 37 list | Candidate gene-body and optional flank overlaps |
-| R2-1 / Editor-8: H1 reference audit | `05_Reference_audit/01_audit_H1_reference.py` | FASTA, GTF, optional VCF | H1 chromosome/subgenome counts and sequence-name consistency |
-| Editor-1: data submission preparation | `06_Data_manifest/make_data_manifest.sh` | Raw FASTQ/FQ directory | MD5 and file-size manifests |
+The analyses include temporal differential gene expression, fruit-shape-related gene family identification, genomic variant characterization, structural variant annotation, reference genome assessment, candidate gene variation visualization, and fruit-trait correlation analysis.
 
-## 1. RNA-seq: use the historically verified matrix
+## 2. Directory Structure
 
-**Important:** do not use the newer 94,901-row `gene_count_matrix.csv` for the historical 1,217-gene reproduction. The prior audit identified `historical_recovery/final_reference/historical_counts_69971.csv` as the reference matrix, with 69,971 genes and 24 samples. The model was audited under DESeq2 1.42.1. The historical temporal rule remains:
-
-`(40 DPA DEG ∩ 55 DPA DEG) − (0 DPA DEG ∪ 25 DPA DEG)`
-
-with `padj < 0.05` and `|log2FC| > 0.5`.
-
-Prepare an ID mapping file with columns `Network_ID` and `Snigrum_ID` (the previously generated `MSTRG_Snigrum_mapping_1217.tsv` can be used if it covers all genes). The 37-gene WGCNA file must contain `Snigrum_ID` and `MSTRG_ID`.
-
-```bash
-Rscript 01_RNAseq/01_reanalyse_historical_DEGs_and_37_expression.R \
-  historical_recovery/final_reference/historical_counts_69971.csv \
-  Sequencing_transcriptome/candidate37_WGCNA_priority.csv \
-  Transcriptome/DEG_result/MSTRG_Snigrum_mapping_1217.tsv \
-  Transcriptome/DEG_result/core_candidate_earlyNoDiff_lateBothDEG.txt \
-  reviewer_revision_results/RNAseq
+```text
+Reviewer_analyses/
+├── 01_RNAseq/
+├── 02_Fruit_shape_families/
+├── 03_WGS_variants/
+├── 04_SV/
+├── 05_Candidate37_variation_plot/
+├── 05_Reference_audit/
+├── 06_Data_manifest/
+├── 07_Phenotype/
+└── README.md
 ```
 
-The script stops if the matrix is not 69,971 × 24 or if the re-extracted temporal set does not exactly match the historical 1,217 IDs. It does not silently replace the old threshold or force the candidate count.
+## 3. Analysis Modules
 
-## 2. SUN / OVATE / TRM / OFP family search
+| Directory | Analysis | Main output |
+| --- | --- | --- |
+| `01_RNAseq/` | Temporal differential expression and candidate gene expression | Stage-specific DEG lists and expression matrices |
+| `02_Fruit_shape_families/` | Identification and expression analysis of fruit-shape-related gene families | Candidate homologs and expression heatmaps |
+| `03_WGS_variants/` | Small variant characterization across four accessions | Variant annotations, genotypes, and dosage information |
+| `04_SV/` | Structural variant annotation | Candidate gene-associated structural variants |
+| `05_Candidate37_variation_plot/` | Candidate gene variation visualization | Genomic variation figures |
+| `05_Reference_audit/` | Reference genome assessment | Chromosome composition and sequence-name consistency |
+| `06_Data_manifest/` | Sequencing data file assessment | MD5 checksums and file-size manifests |
+| `07_Phenotype/` | Fruit-trait correlation analysis | Pearson and Spearman correlation results |
 
-The reference list is curated from published tomato/cucumber fruit-shape gene tables and locus resources. There is an identifier discrepancy around the tomato OVATE locus: the classic SGN locus is indexed as `Solyc02g085500`, whereas some review tables list `Solyc02g085510` as OVATE; the latter is also annotated as an OVATE-family protein/OFP1 in SGN. Both identifiers are therefore included as separate query entries. Do not merge them or assume they are identical without checking the actual protein sequences and annotation release.
+## 4. Temporal Differential Expression Analysis
 
-`reference_gene_queries.tsv` lists representative functionally studied tomato/cucumber loci. Obtain the corresponding protein sequences from SGN / Ensembl Plants / NCBI and place them in a FASTA file. Use FASTA headers in this exact format:
+### 4.1 Input Files
 
-`>Family|Species|ReferenceGeneID|Symbol`
+- Gene count matrix containing 69,971 genes and 24 RNA-seq samples.
+- Candidate gene information table containing `Snigrum_ID` and `MSTRG_ID`.
+- Gene identifier mapping table containing `MSTRG_ID` and `Snigrum_ID`.
+- Temporal candidate gene list.
+
+RNA-seq samples represent two accessions, BIG and SN-14, at four developmental stages (0, 25, 40, and 55 days post-anthesis, DPA), with three biological replicates per accession and developmental stage.
+
+### 4.2 Analysis Parameters
+
+Differential expression analysis is performed using DESeq2.
+
+| Parameter | Setting |
+| --- | --- |
+| DESeq2 version | 1.42.1 |
+| Adjusted P-value | < 0.05 |
+| Absolute log2 fold change | > 0.5 |
+| Developmental stages | 0, 25, 40, and 55 DPA |
+| Biological replicates | 3 |
+| VST transformation | `blind = TRUE` |
+
+Temporal candidate genes are defined as:
+
+```text
+(DEG_40DPA ∩ DEG_55DPA) − (DEG_0DPA ∪ DEG_25DPA)
+```
+
+### 4.3 Usage
+
+Run the following command from the `Reviewer_analyses` directory:
+
+```bash
+Rscript 01_RNAseq/01_reanalyse_historical_DEGs_and_37_expression_fixed.R \
+  /path/to/gene_count_matrix.csv \
+  /path/to/candidate37_WGCNA_priority.csv \
+  /path/to/MSTRG_Snigrum_mapping_1217.tsv \
+  /path/to/core_candidate_earlyNoDiff_lateBothDEG.txt \
+  results/RNAseq
+```
+
+The gene count matrix must contain the required 69,971 genes and 24 samples. The supplied temporal candidate gene list is used for dataset consistency assessment.
+
+### 4.4 Output
+
+- Stage-specific differentially expressed gene lists.
+- Temporal candidate gene list.
+- Candidate gene differential expression statistics.
+- Normalized gene expression matrices.
+- Variance-stabilized expression matrices.
+- Analysis parameter and software environment information.
+
+## 5. Fruit-Shape-Related Gene Family Analysis
+
+### 5.1 Reference Gene Families
+
+The analysis focuses on four gene families associated with fruit development and morphology:
+
+- SUN
+- OVATE
+- TRM
+- OFP
+
+Representative reference protein sequences are obtained from tomato (*Solanum lycopersicum*) and cucumber (*Cucumis sativus*).
+
+Reference gene identifiers are provided in:
+
+```text
+02_Fruit_shape_families/reference_gene_queries.tsv
+```
+
+Reference protein sequences are provided in:
+
+```text
+02_Fruit_shape_families/reference_proteins.fasta
+```
+
+Reference sequence metadata and extraction scripts are available in:
+
+```text
+02_Fruit_shape_families/reference_sequences/
+```
+
+The tomato loci `Solyc02g085500` and `Solyc02g085510` are retained as separate reference entries.
+
+### 5.2 Protein Sequence Similarity Search
+
+Required input files:
+
+- Reference protein FASTA file.
+- *S. nigrum* protein FASTA file.
+
+Reference FASTA headers follow the format:
+
+```text
+>Family|Species|ReferenceGeneID|Symbol
+```
 
 Example:
 
-`>SUN|Solanum_lycopersicum|Solyc10g079240|SlSUN`
+```text
+>SUN|Solanum_lycopersicum|Solyc10g079240|SlSUN
+```
 
-Then run:
+Run the BLASTP analysis:
 
 ```bash
 bash 02_Fruit_shape_families/01_blast_reference_families.sh \
-  Index/Snigrum.pep.fa reference_proteins.fasta reviewer_revision_results/family_blast
+  /path/to/Snigrum.pep.fa \
+  02_Fruit_shape_families/reference_proteins.fasta \
+  results/family_blast
 ```
 
-Review the ranked BLAST hits before treating them as homologs. A BLAST hit is a candidate homolog, not proof of one-to-one orthology. If multiple S. nigrum paralogs/homoeologs are recovered, retain and report them separately. Then pass `fruit_shape_family_hits.tsv` as the optional sixth argument to the RNA-seq R script to extract their expression and DE results.
+### 5.3 BLASTP Parameters
 
-## 3. Four-accession small variants
+| Parameter | Setting |
+| --- | --- |
+| Search algorithm | BLASTP |
+| E-value threshold | 1e-5 |
+| Maximum target sequences | 50 |
+| Number of threads | 8 |
 
-The variant audit requires a **single joint VCF** containing SnpEff `ANN` annotations and GT calls for `Big_LK`, `SN_14`, `SN_17`, and `A6n` (or pass sample aliases on the command line). This avoids joining two VCFs solely by position and correctly tracks ALT allele indexes at multiallelic sites.
+BLAST hits are ranked using bit score, E-value, and query coverage.
 
-Annotate the unfiltered four-accession joint VCF, not only the previously filtered BIG-vs-SN-14 fixed-variant VCF:
+### 5.4 Candidate Homolog Identification and Expression Analysis
+
+The following scripts are used for candidate homolog processing and expression visualization:
+
+| Script | Function |
+| --- | --- |
+| `01_blast_reference_families.sh` | Protein database construction and BLASTP search |
+| `02_summarize_blast_hits.py` | BLAST result processing and ranking |
+| `03_filter_candidate_homologs.py` | Candidate homolog filtering |
+| `04_extract_homolog_expression.py` | Extraction of candidate homolog expression information |
+| `05_plot_homolog_heatmaps.R` | Gene expression heatmap generation |
+
+### 5.5 Output
+
+- BLASTP alignment results.
+- Ranked protein sequence similarity results.
+- Candidate homolog lists.
+- Candidate homolog expression matrices.
+- Developmental-stage differential expression statistics.
+- Gene expression heatmaps.
+
+Sequence similarity provides evidence for candidate homolog identification. Paralogs and homoeologs are retained as separate loci where appropriate. Sequence similarity alone does not establish one-to-one orthology.
+
+## 6. Small Variant Analysis Across Four Accessions
+
+### 6.1 Input Files
+
+- Joint VCF containing four *S. nigrum* accessions.
+- SnpEff functional variant annotations.
+- Candidate gene identifier list.
+
+The default VCF sample identifiers are:
+
+| Accession | Sample identifier |
+| --- | --- |
+| BIG | `Big_LK` |
+| SN-14 | `SN_14` |
+| SN-17 | `SN_17` |
+| 6n | `A6n` |
+
+### 6.2 Variant Annotation
 
 ```bash
 java -Xmx20g -jar /path/to/snpEff.jar -v Snigrum \
-  BIG_small_solanum_nigrum.merge.vcf.gz > BIG_small_solanum_nigrum.merge.snpeff.vcf
+  BIG_small_solanum_nigrum.merge.vcf.gz \
+  > BIG_small_solanum_nigrum.merge.snpeff.vcf
 ```
 
-Run:
+### 6.3 Usage
 
 ```bash
 python3 03_WGS_variants/01_candidate37_four_accession_variant_audit.py \
   BIG_small_solanum_nigrum.merge.snpeff.vcf \
-  Sequencing_transcriptome/candidate37_geneIDs.txt \
-  reviewer_revision_results/WGS
+  03_WGS_variants/candidate37_geneIDs_reference.list \
+  results/WGS
 ```
 
-This script reports each accession's GT, ploidy, ALT dosage and genotype class. It does **not** assume SN-17 and 6n must carry the same allele as SN-14; it reports their actual genotypes for interpretation. HIGH/MODERATE counts are based on unique gene/variant sites, not repeated transcript ANN rows.
+### 6.4 Output
 
-## 4. Structural variants
+- Candidate gene-associated variant sites.
+- HIGH- and MODERATE-impact variant subsets.
+- Genotype information for each accession.
+- Ploidy and alternative allele dosage.
+- Genotype classification.
+- Unique gene-associated variant summaries.
 
-The current historical candidate variant table is based on SnpEff-annotated small variants. It is not, by itself, an SV call set. Obtain or call a four-accession SV VCF from the original BAM/long-read data, then run:
+Variant counts are calculated using unique gene–variant associations rather than repeated transcript annotation records.
+
+The analysis reports the observed genotypes of all four accessions without requiring SN-17 and 6n to carry the same alleles as SN-14.
+
+## 7. Structural Variant Annotation
+
+### 7.1 Input Files
+
+- Structural variant VCF.
+- Reference genome GTF annotation.
+- Candidate gene identifier list.
+
+### 7.2 Usage
 
 ```bash
 python3 04_SV/01_annotate_candidate37_SVs.py \
-  four_accessions.SV.vcf.gz Index/Snigrum.integratedNLR.gtf \
-  Sequencing_transcriptome/candidate37_geneIDs.txt \
-  reviewer_revision_results/SV --flank 2000
+  /path/to/four_accessions.SV.vcf.gz \
+  /path/to/Snigrum.integratedNLR.gtf \
+  03_WGS_variants/candidate37_geneIDs_reference.list \
+  results/SV \
+  --flank 2000
 ```
 
-The output separates gene-body overlaps from the optional 2-kb flanking regions. This script annotates an existing SV VCF; it does not call structural variants. Select the SV caller according to the actual sequencing technology and BAM type used for these four accessions.
+### 7.3 Analysis Parameters
 
-## 5. H1 reference audit
+| Parameter | Setting |
+| --- | --- |
+| Gene-associated region | Gene body |
+| Upstream flanking region | 2,000 bp |
+| Downstream flanking region | 2,000 bp |
 
-The relevant reference is the H1 haplotype assembly described by Kong et al. (2026), *Cell Reports* 45(3):117037, DOI `10.1016/j.celrep.2026.117037`. The paper states that H1 was used for downstream analyses and describes the hexaploid AABBBB constitution with three subgenomes (A, B1 and B2). Therefore, if the local FASTA/GTF contain `H1Chr...A`, `H1Chr...B1` and `H1Chr...B2`, these homoeologous subgenomes are represented as separate sequences; they should not be described as having been collapsed. The audit script reports the number of H1 contigs and unique GTF gene IDs per subgenome. The paper's key resources table points to `https://github.com/xfcypeng/Genome` for the genome files and GSA project `PRJCA046083` for deposited sequencing data.
+### 7.4 Output
 
+- Candidate gene-associated structural variants.
+- Gene-body structural variant overlaps.
+- Upstream and downstream structural variant overlaps.
+- Structural variant annotation summaries.
+
+This module annotates structural variants from an existing SV call set. Structural variant detection must be performed separately using an appropriate variant caller.
+
+## 8. Candidate Gene Variation Visualization
+
+The visualization script is available at:
+
+```text
+05_Candidate37_variation_plot/02_plot_candidate37_variations.R
+```
+
+The script is used to visualize genomic variation associated with candidate genes.
+
+Input files are derived from the small variant and structural variant analysis modules.
+
+## 9. Reference Genome Assessment
+
+### 9.1 Reference Genome
+
+The reference genome corresponds to the H1 haplotype assembly of *Solanum nigrum* described by Kong et al. (2026).
+
+Reference:
+
+Kong et al. (2026). *Cell Reports*, 45(3), 117037.
+
+DOI: https://doi.org/10.1016/j.celrep.2026.117037
+
+Genome resources:
+
+https://github.com/xfcypeng/Genome
+
+Reference study BioProject:
+
+https://ngdc.cncb.ac.cn/bioproject/browse/PRJCA046083
+
+The H1 assembly represents the A, B1, and B2 subgenomes of hexaploid *S. nigrum*.
+
+### 9.2 Input Files
+
+- Reference genome FASTA.
+- Reference genome GTF annotation.
+- Joint VCF (optional).
+
+### 9.3 Usage
 
 ```bash
 python3 05_Reference_audit/01_audit_H1_reference.py \
-  Index/Snigrum.fasta Index/Snigrum.integratedNLR.gtf \
-  --vcf BIG_small_solanum_nigrum.merge.vcf.gz \
-  --out reviewer_revision_results/H1_reference_audit
+  /path/to/Snigrum.fasta \
+  /path/to/Snigrum.integratedNLR.gtf \
+  --vcf /path/to/BIG_small_solanum_nigrum.merge.vcf.gz \
+  --out results/H1_reference
 ```
 
-The Kong et al. (2026) paper states that it used haplotype H1 for downstream analyses and describes the hexaploid A/B1/B2 subgenomes. The H1 chromosome names in the current files should be audited against the FASTA/GTF before finalizing the manuscript wording. The reference audit script checks names and chromosome/subgenome composition; it cannot infer the assembly accession/version if that metadata is absent from the FASTA/GTF headers.
+### 9.4 Output
 
-## Important limitations
+- Reference sequence composition.
+- Chromosome and subgenome statistics.
+- Gene annotation statistics.
+- FASTA, GTF, and VCF sequence-name consistency information.
 
-1. No raw FASTQ, complete reference FASTA/GTF, joint annotated VCF, or SV VCF is bundled here. The scripts are designed to run on the user's Linux workstation where these files reside.
-2. The R script requires the exact historical 69,971 × 24 matrix and exact historical 1,217 list. It intentionally stops rather than silently changing the analysis.
-3. SUN/OVATE/TRM/OFP homologs must be manually reviewed after sequence similarity search. The family search should not rely only on a single Arabidopsis best-hit annotation.
-4. Small variants and structural variants are distinct evidence classes. Do not describe SNP/Indel results as a complete SV analysis.
-5. These scripts do not replace biological validation (Sanger sequencing, allele-specific expression, locule counting, or cytology).
+The script assesses reference sequence identifiers and genome composition. Assembly accession information must be obtained from the associated reference genome metadata.
 
-## 6. Fruit-trait correlation analysis (when the phenotype file is ready)
+## 10. Sequencing Data Manifest
 
-The raw fruit measurements can address Reviewer 1 comment 5 and part of Reviewer 2 comment 3. Arrange the data as one row per fruit using `07_Phenotype/phenotype_template.csv` as a column template. Preserve the raw measurements and do not replace individual observations with group means.
+The following script generates sequencing data file manifests:
+
+```text
+06_Data_manifest/make_data_manifest.sh
+```
+
+Input data consist of raw sequencing files in FASTQ or FQ format.
+
+The main outputs include:
+
+- Sequencing file names.
+- File sizes.
+- MD5 checksums.
+
+Additional instructions are available in:
+
+```text
+06_Data_manifest/README.md
+```
+
+## 11. Fruit-Trait Correlation Analysis
+
+### 11.1 Input Data
+
+Individual fruit measurements are organized using the template:
+
+```text
+07_Phenotype/phenotype_template.csv
+```
+
+The analyzed traits include:
+
+- Fruit longitudinal diameter.
+- Fruit transverse diameter.
+- Individual fruit weight.
+- Seed number.
+
+Each row represents an individual fruit observation.
+
+### 11.2 Usage
 
 ```bash
 Rscript 07_Phenotype/01_fruit_trait_correlations.R \
-  fruit_phenotype_raw.csv reviewer_revision_results/Phenotype_correlations
+  /path/to/fruit_phenotype_raw.csv \
+  results/Phenotype_correlations
 ```
 
-The script reports Pearson and Spearman correlations for all genotypes pooled and for each genotype separately. It also reports plant-level mean correlations when `Plant_ID` is available, to reduce pseudoreplication from multiple fruits sampled from the same plant. Missing values are handled pairwise; no imputation is performed. The seed-number sample size may differ from fruit-size sample sizes, and the output records `N` separately for every pair.
+### 11.3 Statistical Analysis
 
-## 7. Optional allele-specific expression (ASE) for the eight final candidates
+- Pearson correlation analysis.
+- Spearman rank correlation analysis.
+- Correlation analysis across all accessions.
+- Accession-specific correlation analysis.
+- Plant-level correlation analysis when plant identifiers are available.
 
-ASE can be evaluated only at sites that are heterozygous **within the accession** whose RNA-seq reads are being counted. BIG-vs-SN-14 fixed homozygous differences are not, by themselves, ASE sites. This module therefore extracts biallelic SNPs that are heterozygous in BIG or SN-14 and annotated to the eight candidate genes.
+Missing observations are handled using pairwise complete observations without imputation.
 
-Prepare an eight-gene list using the **Snigrum gene IDs**, not Arabidopsis homolog IDs, then run:
+### 11.4 Output
 
-```bash
-python3 08_ASE/01_extract_heterozygous_candidate_sites.py \
-  BIG_small_solanum_nigrum.merge.snpeff.vcf final_eight_candidate_Snigrum_IDs.list \
-  reviewer_revision_results/ASE_sites
+- Correlation coefficients.
+- Statistical significance results.
+- Pairwise sample sizes.
+- Accession-specific correlation summaries.
+- Plant-level correlation summaries when applicable.
 
-bash 08_ASE/02_run_gatk_ase_read_counter.sh \
-  Index/Snigrum.fasta sample_bam_manifest.tsv \
-  reviewer_revision_results/ASE_sites reviewer_revision_results/ASE_counts gatk
-```
+## 12. Software Requirements
 
-The BAM manifest must contain the 24 RNA-seq BAMs (or the available subset) with accession labels `BIG` and `SN_14`. ASE counts need additional quality control for mapping bias and homoeolog cross-mapping; they should not be interpreted as definitive allele-specific transcription without considering the H1 polyploid reference and read-mapping bias.
+The analyses require the following software:
+
+| Software | Application |
+| --- | --- |
+| R | Statistical analysis and visualization |
+| DESeq2 | Differential gene expression analysis |
+| Python 3 | Sequence and variant data processing |
+| BLAST+ | Protein sequence similarity search |
+| SnpEff | Functional variant annotation |
+| Java | SnpEff execution |
+| Bash | Workflow execution and data processing |
+
+## 13. Data Availability
+
+Raw RNA-seq sequencing data are deposited in the Genome Sequence Archive (GSA) at the National Genomics Data Center (NGDC).
+
+- BioProject: PRJCA082723
+- RNA-seq accession: CRA056144
+
+GSA:
+
+https://ngdc.cncb.ac.cn/gsa
+
+Reference genome resources are available from the associated genome publication and its data repositories.
+
+Raw sequencing reads, complete reference genome files, and joint variant datasets are not included in this code repository and must be obtained separately.
+
+## 14. Notes
+
+- Configure input paths according to the local computing environment.
+- Use consistent reference genome and gene annotation versions throughout the analyses.
+- Preserve accession identifiers and individual fruit measurements in the input datasets.
+- Candidate homolog identification and genomic variant association provide computational evidence and require appropriate biological interpretation and experimental validation.
+
